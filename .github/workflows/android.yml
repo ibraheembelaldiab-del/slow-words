@@ -4,12 +4,24 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  schedule:
+    - cron: "17 3 * * 1"   # weekly: keeps the saved signing key from expiring
 
 permissions:
   contents: write
 
 jobs:
+  keep-key:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/cache/restore@v4
+        with:
+          path: ~/sw-keystore
+          key: slow-words-keystore-v2
+
   build:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -23,18 +35,43 @@ jobs:
           distribution: temurin
           java-version: 21
 
-      # Keep the same signing key between builds, so new versions install over the old one
+      # The same signing key is reused for every build, so new versions install over the old one
       - name: Restore signing key
         uses: actions/cache@v4
         with:
-          path: ~/.android/debug.keystore
-          key: slow-words-debug-keystore
+          path: ~/sw-keystore
+          key: slow-words-keystore-v2
+
+      - name: Create signing key (first build only)
+        run: |
+          if [ ! -f ~/sw-keystore/slow-words.keystore ]; then
+            mkdir -p ~/sw-keystore
+            keytool -genkeypair -keystore ~/sw-keystore/slow-words.keystore -storepass android -keypass android \
+              -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Slow Words"
+          fi
 
       - name: Install
         run: npm install
 
       - name: Create Android project
         run: npx cap add android
+
+      - name: Version number and signing
+        run: |
+          sed -i "s/versionCode 1$/versionCode ${{ github.run_number }}/; s/versionName \"1.0\"/versionName \"1.${{ github.run_number }}\"/" android/app/build.gradle
+          cat >> android/app/build.gradle <<'GRADLE'
+          android {
+              signingConfigs {
+                  debug {
+                      storeFile file(System.getenv('HOME') + '/sw-keystore/slow-words.keystore')
+                      storePassword 'android'
+                      keyAlias 'androiddebugkey'
+                      keyPassword 'android'
+                  }
+              }
+          }
+          GRADLE
+          grep -n "versionCode\|versionName" android/app/build.gradle
 
       - name: App icon and splash screen
         run: npx @capacitor/assets generate --android --iconBackgroundColor '#efe8dc' --iconBackgroundColorDark '#1c1d30' --splashBackgroundColor '#efe8dc' --splashBackgroundColorDark '#1c1d30'
