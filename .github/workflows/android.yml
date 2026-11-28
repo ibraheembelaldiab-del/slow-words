@@ -6,6 +6,7 @@ on:
   workflow_dispatch:
   schedule:
     - cron: "17 3 * * 1"   # weekly: keeps the saved signing key from expiring
+    - cron: "23 4 1 * *"   # monthly: keeps the weekly job switched on
 
 permissions:
   contents: write
@@ -23,7 +24,7 @@ jobs:
           key: slow-words-keystore-v2
       # a tiny commit each month keeps this weekly job switched on (GitHub pauses schedules in quiet repos)
       - name: Keep the schedule alive
-        if: github.run_number % 4 == 0
+        if: github.event.schedule == '23 4 1 * *'
         run: |
           date -u +%F > .github/keepalive
           git config user.name "github-actions[bot]"
