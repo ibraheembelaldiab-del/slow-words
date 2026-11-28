@@ -800,8 +800,10 @@ function voiceFor(lang) {
   if (S.voice[lang]) { var f = vs.filter(function (v) { return v.name === S.voice[lang]; })[0]; if (f) return f; }
   return vs[0] || null;
 }
+function phoneBridge() { try { return window.SlowWordsNative && window.SlowWordsNative.isApp() ? window.SlowWordsNative : null; } catch (e) { return null; } }
 function speak(text, lang, report) {
   if (NATIVE) return nativeSpeak(text, lang, report);
+  var PB = phoneBridge(); if (PB) { try { PB.speak(text, lang); if (report) toast('✓ internet voice'); return; } catch (e) {} }
   var webVoice = 'speechSynthesis' in window && !!voiceFor(lang);
   if (TTS && (S.claudeVoice || !webVoice)) { TTS.speak(text, { language: LANGS[lang].claudeTts, rate: Math.max(0.7, S.rate) }).then(function () { if (report) toast('✓ Claude voice'); }, function () { webSpeak(text, lang); }); return; }
   webSpeak(text, lang);
@@ -1641,16 +1643,12 @@ function plug(n) { return NATIVE && window.Capacitor.Plugins ? window.Capacitor.
 // Opens Claude inside Slow Words (no Chrome). Sign-in stays saved in the app.
 var CHROME_UA = 'Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36';
 function openClaude(url) {
-  var IAB = plug('InAppBrowser'), B = plug('Browser');
+  var CW = plug('ClaudeWindow'), B = plug('Browser');
+  var back = S.ui === 'zh' ? '返回 Slow Words' : S.ui === 'ar' ? 'رجوع إلى Slow Words' : 'Back to Slow Words';
   var sys = function () { if (B) B.open({ url: url, toolbarColor: '#efe8dc' }); };
-  if (!IAB || !IAB.openInWebView) return sys();
-  IAB.openInWebView({ url: url, options: {
-    showURL: false, showToolbar: true, clearCache: false, clearSessionCache: false, mediaPlaybackRequiresUserAction: false,
-    closeButtonText: S.ui === 'zh' ? '返回' : S.ui === 'ar' ? 'رجوع' : 'Back', toolbarPosition: 0, showNavigationButtons: false, leftToRight: S.ui === 'ar',
-    customWebViewUserAgent: CHROME_UA,
-    android: { allowZoom: false, hardwareBack: true, pauseMedia: true },
-    iOS: { allowOverScroll: true, enableViewportScale: false, allowInLineMediaPlayback: true, surpressIncrementalRendering: false, viewStyle: 1, animationEffect: 1, allowsBackForwardNavigationGestures: true }
-  } }).catch(sys);
+  if (!CW) return sys();
+  var go = function (code) { S.sentAt = Date.now(); save(); return CW.open({ url: url.replace('#import', ''), progress: code || '', back: back }); };
+  (Object.keys(S.srs).length ? packState() : Promise.resolve('')).then(go, function () { return go(''); }).catch(sys);
 }
 function probeClaude() {
   var ctl = new AbortController(); setTimeout(function () { ctl.abort(); }, 3500);
@@ -1663,18 +1661,15 @@ function banner(html, ms) {
   b.innerHTML = html; clearTimeout(banner.t); if (ms) banner.t = setTimeout(function () { banner(''); }, ms);
 }
 function nativeLaunch(force) {
-  if (!plug('InAppBrowser') && !plug('Browser')) return; if (LAUNCHING) return;
+  if (!plug('ClaudeWindow') && !plug('Browser')) return; if (LAUNCHING) return;
   if (!force && (!S.autoAI || !S.onboarded || ONB || Date.now() - DISMISSED < 30 * 60000 || Date.now() - LASTOPEN < 60000)) return;
   LAUNCHING = true; banner('✨ Looking for Claude…');
   probeClaude().then(function (ok) {
     LAUNCHING = false;
     if (ok && (S.updatedAt || 0) > (S.sentAt || 0) && Object.keys(S.srs).length) {
       LASTOPEN = Date.now();
-      packState().then(function (code) { return copyText(code); }).then(function () {
-        S.sentAt = Date.now(); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {}
-        openClaude(WEBURL + '#import');
-      }, function () { openClaude(WEBURL); });
-      banner('✨ The AI version is open, with your offline progress ready to merge.', 8000); return;
+      openClaude(WEBURL);
+      banner('✨ The AI version is open. Your progress goes with it.', 6000); return;
     }
     if (ok) { LASTOPEN = Date.now(); openClaude(WEBURL); banner('✨ The AI version is open. <button class="link" data-a="openAI">Open it again</button>', 8000); }
     else banner(force ? '📴 Claude can\'t be reached. Turn your VPN on and try again.' : '📴 Offline mode (no VPN). Your words still work here.', 4500);
@@ -1740,7 +1735,7 @@ function copyText(t) {
 function sendProgress(toAI) {
   packState().then(function (code) {
     return copyText(code).then(function () {
-      if (toAI && NATIVE) { toast('Copied. Paste it in the AI version.'); openClaude(WEBURL + '#import'); }
+      if (toAI && NATIVE) { openClaude(WEBURL); return; }
       else toast('Progress copied. Paste it in the other version: Profile → Move your progress.');
     });
   }).catch(function () { toast('Copy is blocked here. Long-press the box to copy instead.'); });
@@ -2047,6 +2042,19 @@ function choosePerson() {
       '<button class="btn ghost full" style="margin-top:14px" data-a="newPerson">➕ New person</button>', true);
   });
 }
+function phoneProgress() { // progress handed over by the Slow Words phone app that opened this window
+  var PB = phoneBridge(), code = ''; if (!PB) return;
+  try { code = PB.progress(); } catch (e) {}
+  if (!code) return;
+  unpackState(code).then(function (o) {
+    var newHere = !S.onboarded; mergeIn(o);
+    if (newHere && o.s) { // a new person here: take their name, languages and levels from the phone too
+      ['me', 'langs', 'level', 'topics', 'goals', 'traps', 'testFirst', 'reminder', 'love', 'ui', 'theme', 'lang'].forEach(function (k) { if (o.s[k] !== undefined) S[k] = o.s[k]; });
+      ONB = null; ensureLangs(); DIRTY = allDirty(true); save(); applyUI(S.ui);
+    }
+    toast('✓ Progress merged'); if (!SES && !$('#veil')) render();
+  }, function () {});
+}
 function setPerson(id, keep) {
   PID = id; try { localStorage.setItem(PIDKEY, id); } catch (e) {}
   if (!keep) return;
@@ -2058,7 +2066,7 @@ function initClaude() {
   claude.use('tts').then(function (t) { TTS = t; });
   Promise.all([claude.use('db'), claude.use('user')]).then(function (r) {
     if (!r[0] || !r[1]) return;
-    return r[1].id().then(function (id) { if (!id) return; DB = r[0]; UID = id; return PID ? pullRemote() : choosePerson(); });
+    return r[1].id().then(function (id) { if (!id) return; DB = r[0]; UID = id; return PID ? pullRemote().then(phoneProgress) : choosePerson(); });
   }).catch(function () {});
 }
 
@@ -2097,11 +2105,11 @@ function act(d, el) {
     case 'statsFor': STATSL = d.l; openSheet('stats'); break;
     case 'closeSheet': closeSheet(); break;
     case 'openAI': nativeLaunch(true); break;
-    case 'pickPerson': setPerson(d.v); closeSheet(); pullRemote(true).then(function () { render(); setTimeout(loveNote, 600); }); break;
+    case 'pickPerson': setPerson(d.v); closeSheet(); pullRemote(true).then(function () { phoneProgress(); render(); setTimeout(loveNote, 600); }); break;
     case 'newPerson':
       var npid = 'p' + Date.now().toString(36); PEOPLE.push({ id: npid, name: 'New person' }); setPerson(npid);
       savePeople(); var keepUI = S.ui; S = fresh(); S.ui = keepUI; ensureLangs(); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {}
-      closeSheet(); render(); break;
+      closeSheet(); render(); phoneProgress(); break;
     case 'switchPerson': try { localStorage.removeItem(PIDKEY); } catch (e) {} PID = null; choosePerson(); break;
     case 'saveMe': var wasLove = loveOn(); readMe(S.me); save(); closeSheet(); toast('Saved'); render(); if (!wasLove && loveOn()) setTimeout(loveNote, 500); break;
     case 'installVoices': var NTi = plug('TextToSpeech'); if (NTi && NTi.openInstall) NTi.openInstall().catch(function () { toast('Open Android Settings → Text-to-speech'); }); else toast('Open Android Settings → Text-to-speech'); break;

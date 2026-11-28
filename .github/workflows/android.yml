@@ -68,10 +68,17 @@ jobs:
       - name: Create Android project
         run: npx cap add android
 
+      - name: Claude window (native)
+        run: |
+          D=android/app/src/main/java/com/ibraheem/slowwords/app
+          cp native/*.java $D/
+          sed -i 's#</application>#    <activity android:name=".ClaudeActivity" android:exported="false" android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode" android:windowSoftInputMode="adjustResize" android:theme="@style/AppTheme.NoActionBar" />\n    </application>#' android/app/src/main/AndroidManifest.xml
+          grep -n "ClaudeActivity" android/app/src/main/AndroidManifest.xml
+          ls $D
+
       - name: Version number and signing
         run: |
           sed -i "s/versionCode 1$/versionCode ${{ github.run_number }}/; s/versionName \"1.0\"/versionName \"1.${{ github.run_number }}\"/" android/app/build.gradle
-          sed -i "s/minSdkVersion = 2[0-9]/minSdkVersion = 26/" android/variables.gradle && grep minSdk android/variables.gradle
           cat >> android/app/build.gradle <<'GRADLE'
           android {
               signingConfigs {
