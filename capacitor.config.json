@@ -1,9 +1,13 @@
 {
-  "appId": "com.ibraheem.slowwords",
+  "appId": "com.ibraheem.slowwords.app",
   "appName": "Slow Words",
   "webDir": "www",
-  "android": { "backgroundColor": "#efe8dc" },
+  "android": {
+    "backgroundColor": "#efe8dc"
+  },
   "plugins": {
-    "LocalNotifications": { "iconColor": "#93bcbc" }
+    "LocalNotifications": {
+      "iconColor": "#93bcbc"
+    }
   }
 }

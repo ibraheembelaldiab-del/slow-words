@@ -572,6 +572,7 @@ function grade(id, q, opt) {
     addXP(lg, 1);
   }
   addHist(id); markDay(id); markDirty(id); save();
+  if (NATIVE) autoBackup();
 }
 function addHist(id) { S.hist = S.hist.filter(function (h) { return h.id !== id; }); S.hist.unshift({ id: id, d: dayKey() }); if (S.hist.length > 200) S.hist.length = 200; }
 function langOf(id) { var p = String(id).split(':'); return L[p[0]] ? p[0] : p[p.length - 1]; }
@@ -1256,7 +1257,8 @@ function profileHTML() {
     '<div style="font-weight:800;margin-top:12px">' + (DB && UID ? '☁ Progress syncs to your Claude account' : '📱 Progress is saved on this device') + '</div></div>' +
     '<div class="sec">Move your progress</div><div class="box card"><p class="mut small" style="margin:0 0 4px">' + (NATIVE ? 'The phone app and the AI version keep separate progress. Send yours over to merge them.' : 'Merge progress from the Android app, or copy yours to move it into the app.') + '</p>' +
     (NATIVE ? '<button class="btn full" data-a="sendAI">Send my progress to the AI version</button>' : '<button class="btn full" data-a="importOpen">Bring in progress from the Android app</button>') +
-    '<button class="btn b2 full" data-a="sendCopy">Copy my progress</button>' + (NATIVE ? '<button class="btn b2 full" data-a="importOpen">Paste progress here</button>' : '') + '</div>' +
+    '<button class="btn b2 full" data-a="sendCopy">Copy my progress</button>' + (NATIVE ? '<button class="btn b2 full" data-a="importOpen">Paste progress here</button>' : '') +
+    (NATIVE ? '<p class="small" style="margin:12px 0 0"><b>🛟 Automatic backup:</b> ' + (S.lastBackup ? 'saved ' + new Date(S.lastBackup).toLocaleString() : 'starts after your first word') + '<br><span class="mut">In your phone\'s Documents/SlowWords folder. It stays even if the app is deleted, and comes back by itself when you reinstall.</span></p><label class="btn b2 full" style="display:block;text-align:center">Restore from a backup file<input type="file" accept=".txt,text/plain" data-c="restoreFile" hidden></label>' : '') + '</div>' +
     '<div class="box card"><button class="btn b3" data-a="reset">Erase all progress</button></div>' +
     '<p class="mut small" style="margin:8px 4px 0;line-height:1.5">Word lists: complete-hsk-vocabulary (MIT), ECDICT (MIT), Apera word lists (apera.me, CC BY-SA 4.0). Extra examples and notes are written by Claude.</p>';
 }
@@ -1374,13 +1376,21 @@ function nativeLaunch(force) {
   LAUNCHING = true; banner('✨ Looking for Claude…');
   probeClaude().then(function (ok) {
     LAUNCHING = false;
+    if (ok && (S.updatedAt || 0) > (S.sentAt || 0) && Object.keys(S.srs).length) {
+      LASTOPEN = Date.now();
+      packState().then(function (code) { return copyText(code); }).then(function () {
+        S.sentAt = Date.now(); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {}
+        B.open({ url: WEBURL + '#import', toolbarColor: '#efe8dc' });
+      }, function () { B.open({ url: WEBURL, toolbarColor: '#efe8dc' }); });
+      banner('✨ The AI version is open, with your offline progress ready to merge.', 8000); return;
+    }
     if (ok) { LASTOPEN = Date.now(); B.open({ url: WEBURL, toolbarColor: '#efe8dc' }); banner('✨ The AI version is open. <button class="link" data-a="openAI">Open it again</button>', 8000); }
     else banner(force ? '📴 Claude can\'t be reached. Turn your VPN on and try again.' : '📴 Offline mode (no VPN). Your words still work here.', 4500);
   });
 }
 if (NATIVE) {
   var BP = plug('Browser'); if (BP && BP.addListener) BP.addListener('browserFinished', function () { DISMISSED = Date.now(); });
-  var AP = plug('App'); if (AP && AP.addListener) AP.addListener('appStateChange', function (st) { if (st.isActive) setTimeout(function () { nativeLaunch(false); }, 400); });
+  var AP = plug('App'); if (AP && AP.addListener) AP.addListener('appStateChange', function (st) { if (st.isActive) setTimeout(function () { nativeLaunch(false); }, 400); else if (S.onboarded) autoBackup(true); });
 }
 
 /* moving progress between the Android app and the Claude version */
@@ -1442,8 +1452,31 @@ function sendProgress(toAI) {
     });
   }).catch(function () { toast('Copy is blocked here. Long-press the box to copy instead.'); });
 }
+// automatic backup file on the phone (survives uninstall), restored automatically on a fresh install
+var BKPATH = 'SlowWords/slow-words-backup.txt', bkT = null;
+function autoBackup(now) {
+  var FS = plug('Filesystem'); if (!FS) return;
+  clearTimeout(bkT);
+  bkT = setTimeout(function () {
+    packState().then(function (code) {
+      return FS.writeFile({ path: BKPATH, data: code, directory: 'DOCUMENTS', encoding: 'utf8', recursive: true });
+    }).then(function () { S.lastBackup = Date.now(); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }, function () {
+      if (FS.requestPermissions) FS.requestPermissions().catch(function () {});
+    });
+  }, now ? 0 : 20000);
+}
+function autoRestore() {
+  var FS = plug('Filesystem'); if (!FS || S.onboarded || Object.keys(S.srs).length) return Promise.resolve(false);
+  return FS.readFile({ path: BKPATH, directory: 'DOCUMENTS', encoding: 'utf8' }).then(function (r) {
+    return unpackState(r.data).then(function (o) { mergeIn(o); ONB = null; toast('🛟 Your progress was restored from your backup'); render(); autoBackup(true); return true; });
+  }, function () { return false; });
+}
+function restoreFromFile(file) {
+  if (!file) return;
+  file.text().then(unpackState).then(function (o) { mergeIn(o); ONB = null; closeSheet(); toast('🛟 Progress restored'); render(); }, function () { toast('That file is not a Slow Words backup'); });
+}
 function importSheet() {
-  openRaw('<h2>Bring in your progress</h2><p class="mut">Paste the progress code you copied from the other version (it starts with SW1:). Your words, streaks, XP and journey are merged, nothing is lost.</p>' +
+  openRaw('<h2>Bring in your progress</h2><p class="mut">' + (location.hash === '#import' ? 'Your progress from the phone app is already copied. Tap the box, choose <b>Paste</b>, then tap Merge.' : 'Paste the progress code you copied from the other version (it starts with SW1:).') + ' Words, streaks, XP and journey are merged, nothing is lost.</p>' +
     '<textarea class="input" id="impTxt" rows="5" placeholder="Long-press here and tap Paste"></textarea><button class="btn full" data-a="doImport">Merge my progress</button>');
 }
 
@@ -1807,6 +1840,7 @@ document.addEventListener('change', function (e) {
   else if (c === 'rate') { S.rate = +el.value; save(); }
   else if (c === 'claudeVoice') { S.claudeVoice = el.checked; save(); }
   else if (c === 'autoAI') { S.autoAI = el.checked; save(); }
+  else if (c === 'restoreFile') { restoreFromFile(el.files && el.files[0]); }
   else if (c === 'remindOn') { S.remindOn = el.checked; save(); scheduleReminder().then(function (ok) { if (ok) toast(S.remindOn ? '🔔 Reminder set for ' + (S.remindAt || '19:30') : 'Reminder off'); }); }
   else if (c === 'remindAt') { S.remindAt = el.value || '19:30'; save(); if (S.remindOn) scheduleReminder().then(function (ok) { if (ok) toast('🔔 Reminder moved to ' + S.remindAt); }); }
   else if (c === 'voice') { S.voice[el.dataset.l] = el.value; save(); }
@@ -1837,7 +1871,7 @@ document.addEventListener('keydown', function (e) {
 
 reindex(); loadWords(); initClaude();
 if (NATIVE && S.remindOn) setTimeout(scheduleReminder, 3000);
-if (NATIVE) setTimeout(function () { nativeLaunch(false); }, 700);
+if (NATIVE) autoRestore().then(function () { setTimeout(function () { nativeLaunch(false); }, 700); });
 if (!NATIVE && location.hash === '#import') setTimeout(importSheet, 600);
 render();
 })();
