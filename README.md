@@ -11,3 +11,7 @@ Every push to `main` builds a new APK automatically (GitHub Actions).
 - Chinese words: [complete-hsk-vocabulary](https://github.com/drkameleon/complete-hsk-vocabulary) (MIT)
 - English words: [ECDICT](https://github.com/skywind3000/ECDICT) (MIT)
 - French words: [Apera word lists](https://apera.me) (CC BY-SA 4.0)
+- Example sentences: [Tatoeba](https://tatoeba.org) (CC BY 2.0 FR); French examples written with Claude
+
+## Adding a language
+Add an entry to `LANGS` in the app, plus `words/<code>.json` (rows: word, pronunciation, part of speech, meaning, translation, topic, level, example, example translation). Everything else (counters, journey, games, sync) adapts automatically.

@@ -382,20 +382,22 @@ var $ = function (s, r) { return (r || document).querySelector(s); };
 var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
 
 /* ---------- reference data ---------- */
-var L = {
-  zh: { name: '中文', full: 'Chinese', short: '中', voice: 'zh' },
-  en: { name: 'English', full: 'English', short: 'EN', voice: 'en' },
-  fr: { name: 'Français', full: 'French', short: 'FR', voice: 'fr' }
+/* LANGUAGE REGISTRY. To add a language: add an entry here, add words/<code>.json (and optional curated RAW.<code>). Everything else adapts. */
+var LANGS = {
+  zh: { name: '中文', full: 'Chinese', short: '中', voice: 'zh', tts: 'zh-CN', claudeTts: 'zh-CN', yd: '&le=zh', bd: 'zh', pron: 'pinyin with tone marks, syllables joined like "zhěnduàn"', chars: true, hello: '你好，我们开始学习吧。', def: 4,
+    levels: [[3, 'HSK 1–3', 'Basics'], [4, 'HSK 4', 'Daily life, simple texts'], [5, 'HSK 5', 'Articles, conversations'], [6, 'HSK 6', 'Formal and academic'], [7, 'HSK 7–9', 'Advanced, rare words']] },
+  en: { name: 'English', full: 'English', short: 'EN', voice: 'en', tts: 'en-US', claudeTts: 'en', yd: '&type=2', bd: 'en', pron: 'IPA between slashes', hello: 'Hello, let us start learning.', def: 3,
+    levels: [[2, 'B1', 'Daily life'], [3, 'B2', 'Fluent, wants richer words'], [4, 'C1', 'Academic and precise'], [5, 'C2', 'Rare and expressive']] },
+  fr: { name: 'Français', full: 'French', short: 'FR', voice: 'fr', tts: 'fr-FR', claudeTts: 'fr', yd: '&le=fr', bd: 'fra', pron: 'IPA between slashes', hello: 'Bonjour, on commence ?', def: 1,
+    levels: [[1, 'Total beginner', 'Starting from zero'], [2, 'A1', 'A few basic words'], [3, 'A2', 'Simple conversations']] }
 };
-var LV = {
-  zh: [[3, 'HSK 1–3', 'Basics'], [4, 'HSK 4', 'Daily life, simple texts'], [5, 'HSK 5', 'Articles, conversations'], [6, 'HSK 6', 'Formal and academic'], [7, 'HSK 7–9', 'Advanced, rare words']],
-  en: [[2, 'B1', 'Daily life'], [3, 'B2', 'Fluent, wants richer words'], [4, 'C1', 'Academic and precise'], [5, 'C2', 'Rare and expressive']],
-  fr: [[1, 'Total beginner', 'Starting from zero'], [2, 'A1', 'A few basic words'], [3, 'A2', 'Simple conversations']]
-};
+var L = LANGS, LKEYS = Object.keys(LANGS), LV = {};
+LKEYS.forEach(function (k) { LV[k] = LANGS[k].levels; });
+function perLang(f) { var o = {}; LKEYS.forEach(function (k) { o[k] = f(k); }); return o; }
 var TOPIC = { med: 'Medicine', life: 'Daily life', acad: 'Academic', own: 'My words' };
 var CH_NAMES = ['First light', 'Rainy window', 'Night library', 'Tea and notes', 'Slow train', 'Quiet ward', 'Paper lanterns', 'Moon walk', 'Morning rounds', 'Window seat', 'Warm socks', 'Last page'];
 var NODES = [
-  { k: 'learn', t: 'Meet the words', d: 'Think of the meaning, then check', g: '✦' },
+  { k: 'learn', t: 'Meet the words', d: 'Flip each card and learn it', g: '✦' },
   { k: 'guess', t: 'Guess the word', d: 'Read the meaning, pick the word', g: '?' },
   { k: 'meaning', t: 'Meaning match', d: 'See the word, pick its meaning', g: '≈' },
   { k: 'gap', t: 'Fill the gap', d: 'Put the word in its sentence', g: '_' },
@@ -408,16 +410,16 @@ function mkWord(lang, w, r, pos, m, zh, ex, exT, syn, note, trap, t, lv, bulk) {
   return { id: lang + ':' + w, lang: lang, w: w, r: r || '', pos: pos || '', m: m, m0: m, zh: zh || '', ex: ex || '', exT: exT || '', syn: syn || [], note: note || '', trap: trap || '', t: t, lv: lv, bulk: !!bulk };
 }
 var CUR = {}, WORDS = {}, BYID = {}, DATAV = 0, LOADED = {}, T0 = Date.now();
-Object.keys(RAW).forEach(function (lang) {
-  CUR[lang] = RAW[lang].map(function (d) { return mkWord(lang, d[0], d[1], d[2], d[3], d[4], d[5], d[6], d[7] ? d[7].split('|') : [], d[8], d[9], d[10], d[11], false); });
+LKEYS.forEach(function (lang) {
+  CUR[lang] = (RAW[lang] || []).map(function (d) { return mkWord(lang, d[0], d[1], d[2], d[3], d[4], d[5], d[6], d[7] ? d[7].split('|') : [], d[8], d[9], d[10], d[11], false); });
   WORDS[lang] = CUR[lang].slice();
 });
 var ENR = {};
 try { ENR = JSON.parse(localStorage.getItem('slow-words-enr') || '{}') || {}; } catch (e) { ENR = {}; }
 function applyEnr(w) {
   var e = ENR[w.id]; if (!e) return w;
-  if (e.r) w.r = e.r; if (e.m) w.m = e.m; if (e.zh && w.lang !== 'zh') w.zh = e.zh;
-  if (e.ex) { w.ex = e.ex; w.exT = e.exT || ''; }
+  if (e.r) w.r = e.r; if (e.m) w.m = e.m;
+  if (e.ex && !w.ex) { w.ex = e.ex; w.exT = e.exT || ''; }
   if (e.syn && e.syn.length) w.syn = e.syn; if (e.note) w.note = e.note; if (e.trap) w.trap = e.trap;
   return w;
 }
@@ -426,8 +428,9 @@ function rebuild(lang, arr) {
   out.forEach(function (w) { have[w.w] = 1; });
   arr.forEach(function (a) {
     if (have[a[0]]) return; have[a[0]] = 1;
-    var w = lang === 'zh' ? mkWord('zh', a[0], a[1], a[2], a[3], '', '', '', [], '', '', a[4], a[5], true)
-      : mkWord(lang, a[0], a[1], a[2], a[3], a[4], '', '', [], '', '', a[5], a[6], true);
+    // zh rows: [word, pinyin, pos, meaning, topic, level, example, translation]; other rows: [word, pron, pos, meaning, gloss, topic, level, example, translation]
+    var w = a.length === 8 ? mkWord(lang, a[0], a[1], a[2], a[3], '', a[6], a[7], [], '', '', a[4], a[5], true)
+      : mkWord(lang, a[0], a[1], a[2], a[3], a[4], a[7] || '', a[8] || '', [], '', '', a[5], a[6], true);
     out.push(applyEnr(w));
   });
   WORDS[lang] = out; DATAV++; reindex();
@@ -450,12 +453,13 @@ function onLoaded(lang) {
 
 /* ---------- state ---------- */
 function fresh() {
-  return { v: 2, onboarded: false, lang: 'zh', langs: { zh: true, en: true, fr: true }, level: { zh: 5, en: 3, fr: 1 },
-    topics: { med: true, life: true, acad: true }, traps: true, goal: 10, testFirst: true, theme: 'paper',
-    rate: 0.9, voice: { zh: '', en: '', fr: '' }, srs: {}, hist: [], sess: [], jp: { zh: 0, en: 0, fr: 0 },
-    goals: { zh: 10, en: 10, fr: 10 }, xpL: { zh: 0, en: 0, fr: 0 },
-    streaks: { zh: { n: 0, last: '' }, en: { n: 0, last: '' }, fr: { n: 0, last: '' } },
-    day: { d: '', ids: { zh: [], en: [], fr: [] } }, days: {}, custom: [],
+  return { v: 3, onboarded: false, lang: LKEYS[0], langs: perLang(function () { return false; }), level: perLang(function (k) { return LANGS[k].def; }),
+    topics: { med: false, life: true, acad: false }, traps: true, testFirst: true, theme: 'paper',
+    me: { native: '', explain: 'English', gloss: 'English', about: '' },
+    rate: 0.9, voice: perLang(function () { return ''; }), srs: {}, hist: [], sess: [], jp: perLang(function () { return 0; }),
+    goals: perLang(function () { return 10; }), xpL: perLang(function () { return 0; }),
+    streaks: perLang(function () { return { n: 0, last: '' }; }),
+    day: { d: '', ids: perLang(function () { return []; }) }, days: {}, custom: [],
     reminder: 'Before you open TikTok, do your words first.', tab: 'words', autoAI: true };
 }
 var S;
@@ -465,12 +469,29 @@ try { S = Object.assign(fresh(), JSON.parse(localStorage.getItem(KEY)) || {}); }
   var g = typeof S.goal === 'number' ? S.goal : 10;
   if (typeof S.goal === 'number') S.goals = { zh: g, en: g, fr: g };
   if (typeof S.xp === 'number' && S.xp > 0) S.xpL.zh = (S.xpL.zh || 0) + S.xp;
-  if (!S.xpL) S.xpL = { zh: 0, en: 0, fr: 0 };
-  if (!S.streaks) S.streaks = { zh: { n: 0, last: '' }, en: { n: 0, last: '' }, fr: { n: 0, last: '' } };
-  if (!S.day || Array.isArray(S.day.ids)) S.day = { d: '', ids: { zh: [], en: [], fr: [] } };
+  if (!S.xpL) S.xpL = {};
+  if (!S.streaks) S.streaks = {};
+  if (!S.day || !S.day.ids || Array.isArray(S.day.ids)) S.day = { d: '', ids: {} };
   Object.keys(S.days || {}).forEach(function (k) { if (typeof S.days[k] !== 'object') delete S.days[k]; });
   delete S.goal; delete S.xp; delete S.streak;
+  ensureLangs();
 })();
+// every registered language gets its own counters (also when a new language is added later)
+function ensureLangs() {
+  ['langs', 'level', 'goals', 'xpL', 'streaks', 'jp', 'voice'].forEach(function (f) { if (!S[f] || typeof S[f] !== 'object') S[f] = {}; });
+  if (!S.day || !S.day.ids || Array.isArray(S.day.ids)) S.day = { d: '', ids: {} };
+  if (!S.me) S.me = { native: '', explain: 'English', gloss: 'English', about: '' };
+  LKEYS.forEach(function (k) {
+    if (S.langs[k] === undefined) S.langs[k] = false;
+    if (!S.level[k]) S.level[k] = LANGS[k].def;
+    if (!S.goals[k]) S.goals[k] = 10;
+    if (typeof S.xpL[k] !== 'number') S.xpL[k] = 0;
+    if (!S.streaks[k]) S.streaks[k] = { n: 0, last: '' };
+    if (typeof S.jp[k] !== 'number') S.jp[k] = 0;
+    if (typeof S.voice[k] !== 'string') S.voice[k] = '';
+    if (!S.day.ids[k]) S.day.ids[k] = [];
+  });
+}
 function save() { S.updatedAt = Date.now(); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} if (typeof DIRTY === 'object' && DIRTY) { DIRTY.state = true; schedulePush(); } }
 function markDirty(id) { if (typeof DIRTY === 'object' && DIRTY) DIRTY[langOf(id)] = true; }
 
@@ -491,7 +512,7 @@ function words(lang) {
   var key = DATAV + '|' + S.custom.length + '|' + S.level[lang];
   if (WC[lang] && WC[lang].k === key) return WC[lang].v;
   var own = S.custom.filter(function (c) { return c.lang === lang; }).map(function (c) {
-    return { id: c.id, lang: lang, w: c.w, r: c.r || '', pos: c.pos || '', m: c.m, zh: '', ex: c.ex || '', exT: '', syn: [], note: '', trap: '', t: 'own', lv: S.level[lang], own: true };
+    return applyEnr({ id: c.id, lang: lang, w: c.w, r: c.r || '', pos: c.pos || '', m: c.m, m0: c.m, zh: '', ex: c.ex || '', exT: '', syn: [], note: '', trap: '', t: 'own', lv: S.level[lang], own: true });
   });
   var v = WORDS[lang].concat(own);
   own.forEach(function (w) { BYID[w.id] = w; });
@@ -579,7 +600,7 @@ function langOf(id) { var p = String(id).split(':'); return L[p[0]] ? p[0] : p[p
 function addXP(lang, n) { if (!L[lang]) return; S.xpL[lang] = (S.xpL[lang] || 0) + n; }
 function markDay(id) {
   var k = dayKey(), lg = langOf(id); if (!L[lg]) return;
-  if (S.day.d !== k) S.day = { d: k, ids: { zh: [], en: [], fr: [] } };
+  if (S.day.d !== k) S.day = { d: k, ids: perLang(function () { return []; }) };
   var ids = S.day.ids[lg] = S.day.ids[lg] || [];
   if (ids.indexOf(id) === -1) {
     ids.push(id);
@@ -658,17 +679,39 @@ function voiceFor(lang) {
   return vs[0] || null;
 }
 function speak(text, lang) {
-  if (S.claudeVoice && TTS) { TTS.speak(text, { language: { zh: 'zh-CN', en: 'en', fr: 'fr' }[lang], rate: Math.max(0.7, S.rate) }).catch(function () { deviceSpeak(text, lang); }); return; }
+  if (S.claudeVoice && TTS) { TTS.speak(text, { language: LANGS[lang].claudeTts, rate: Math.max(0.7, S.rate) }).catch(function () { deviceSpeak(text, lang); }); return; }
   deviceSpeak(text, lang);
+}
+var VOICEOK = {}, AUD = null;
+var TTSLANG = perLang(function (k) { return LANGS[k].tts; });
+function onlineSpeak(text, lang, i) {
+  i = i || 0;
+  var enc = encodeURIComponent(text);
+  var srcs = [
+    'https://dict.youdao.com/dictvoice?audio=' + enc + (LANGS[lang].yd || ''),
+    'https://fanyi.baidu.com/gettts?lan=' + (LANGS[lang].bd || lang) + '&text=' + enc + '&spd=' + (S.rate < 0.85 ? 3 : 5) + '&source=web'
+  ];
+  if (i >= srcs.length) { toast('No voice found. Connect to the internet, or install a ' + LNAME[lang] + ' voice: Profile → Voices'); return; }
+  try { if (AUD) AUD.pause(); } catch (e) {}
+  AUD = new Audio(srcs[i]); AUD.playbackRate = 1;
+  AUD.onerror = function () { onlineSpeak(text, lang, i + 1); };
+  AUD.play().catch(function () { onlineSpeak(text, lang, i + 1); });
 }
 function deviceSpeak(text, lang) {
   var NT = plug('TextToSpeech');
-  if (NT) { NT.speak({ text: text, lang: { zh: 'zh-CN', en: 'en-US', fr: 'fr-FR' }[lang], rate: S.rate }).catch(function () { toast('Install a ' + LNAME[lang] + ' voice in Android text-to-speech settings'); }); return; }
+  if (NT) {
+    var go = function () { NT.speak({ text: text, lang: TTSLANG[lang], rate: S.rate }).catch(function () { VOICEOK[lang] = false; onlineSpeak(text, lang); }); };
+    if (VOICEOK[lang] === true) return go();
+    if (VOICEOK[lang] === false) return onlineSpeak(text, lang);
+    (NT.isLanguageSupported ? NT.isLanguageSupported({ lang: TTSLANG[lang] }) : Promise.resolve({ supported: true }))
+      .then(function (r) { VOICEOK[lang] = !!(r && r.supported); VOICEOK[lang] ? go() : onlineSpeak(text, lang); }, function () { VOICEOK[lang] = false; onlineSpeak(text, lang); });
+    return;
+  }
   if (!('speechSynthesis' in window)) return toast('Audio is not available in this browser');
   try {
     speechSynthesis.cancel();
     var u = new SpeechSynthesisUtterance(text);
-    u.lang = { zh: 'zh-CN', en: 'en-US', fr: 'fr-FR' }[lang]; u.rate = S.rate;
+    u.lang = LANGS[lang].tts; u.rate = S.rate;
     var v = voiceFor(lang); if (v) u.voice = v;
     speechSynthesis.speak(u);
   } catch (e) { toast('Audio is not available here'); }
@@ -730,25 +773,27 @@ function langSeg() {
 
 /* ---------- onboarding ---------- */
 function startOnboarding() {
-  ONB = { step: 0, d: { langs: Object.assign({}, S.langs), level: Object.assign({}, S.level), topics: Object.assign({}, S.topics), traps: S.traps, goals: Object.assign({}, S.goals), testFirst: S.testFirst, reminder: S.reminder } };
+  ONB = { step: 0, d: { langs: Object.assign({}, S.langs), level: Object.assign({}, S.level), topics: Object.assign({}, S.topics), traps: S.traps, goals: Object.assign({}, S.goals), me: Object.assign({}, S.me), testFirst: S.testFirst, reminder: S.reminder } };
 }
 function onbHTML() {
-  var d = ONB.d, st = ONB.step, N = 5, body = '';
+  var d = ONB.d, st = ONB.step, N = 6, body = '';
   var dots = '<div class="dotsrow">' + Array.apply(null, Array(N)).map(function (_, i) { return '<i class="' + (i <= st ? 'on' : '') + '"></i>'; }).join('') + '</div>';
   if (st === 0) {
     body = '<div style="text-align:center;margin-top:30px">' + ill('saver') + '</div><h1>A calm place to grow your words.</h1><p class="mut">One word at a time, at your level. Before we start, a few questions so the app fits you.</p>';
   } else if (st === 1) {
+    body = '<h1>About you</h1><p class="mut">So explanations and translations make sense to you.</p>' + meHTML(d.me, 'onb');
+  } else if (st === 2) {
     body = '<h1>Which languages do you want to study?</h1>' + Object.keys(L).map(function (k) {
       return '<button class="box opick ' + (d.langs[k] ? 'on' : '') + '" data-a="onbLang" data-l="' + k + '"><span style="font-size:26px">' + (d.langs[k] ? '✓' : '○') + '</span><span><b>' + L[k].name + '</b><small>' + L[k].full + '</small></span></button>';
     }).join('');
-  } else if (st === 2) {
+  } else if (st === 3) {
     body = '<h1>What is your level in each one?</h1><p class="mut">This decides which words you get. Not sure? You can take a level test later in Practice.</p>' +
       enabledIn(d).map(function (k) {
         return '<div class="lvl"><b>' + L[k].name + '</b><div class="row">' + LV[k].map(function (x) {
           return '<button class="chip ' + (d.level[k] === x[0] ? 'on' : '') + '" data-a="onbLvl" data-l="' + k + '" data-v="' + x[0] + '">' + x[1] + '</button>';
         }).join('') + '</div></div>';
       }).join('');
-  } else if (st === 3) {
+  } else if (st === 4) {
     body = '<h1>What should your words be about?</h1>' + ['med', 'life', 'acad'].map(function (t) {
       return '<button class="box opick ' + (d.topics[t] ? 'on' : '') + '" data-a="onbTopic" data-t="' + t + '"><span style="width:56px">' + ill(t).replace('<svg ', '<svg style="width:56px;height:40px" ') + '</span><span><b>' + TOPIC[t] + '</b><small>' + { med: 'Body, illness, hospital and study words', life: 'Feelings, people, everyday talk', acad: 'Reading, writing, papers and exams' }[t] + '</small></span></button>';
     }).join('') +
@@ -759,10 +804,25 @@ function onbHTML() {
       '<button class="box opick ' + (d.testFirst ? 'on' : '') + '" data-a="onbTest" style="margin-top:18px"><span style="font-size:24px">' + (d.testFirst ? '✓' : '○') + '</span><span><b>Test me before showing the meaning</b><small>The meaning stays blurred until you guess. Best for words you only think you know.</small></span></button>' +
       '<div class="lvl"><b>A note to your future self</b><input class="input" id="onbRem" value="' + esc(d.reminder) + '"></div>';
   }
-  var ok = st !== 1 || enabledIn(d).length > 0;
+  var ok = st !== 2 || enabledIn(d).length > 0;
   return '<div class="onb"><div class="in">' + dots + '<div style="flex:1">' + body + '</div><div class="row" style="margin-top:24px">' +
     (st > 0 ? '<button class="btn b2" data-a="onbBack">Back</button>' : '') +
     '<button class="btn" style="flex:1" data-a="onbNext"' + (ok ? '' : ' disabled') + '>' + (st === N - 1 ? 'Start learning' : st === 0 ? 'Begin' : 'Next') + '</button></div></div></div>';
+}
+var ME_LANGS = [['Arabic', 'العربية'], ['Chinese', '中文'], ['English', 'English'], ['French', 'Français']];
+function meHTML(m, where) {
+  var chips = function (field, list) { return '<div class="row" style="margin-top:8px;gap:8px">' + list.map(function (x) { return '<button class="chip ' + (m[field] === x[0] ? 'on' : '') + '" data-a="meSet" data-w="' + where + '" data-f="' + field + '" data-v="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>'; };
+  var other = m.native && !ME_LANGS.some(function (x) { return x[0] === m.native; }) ? m.native : '';
+  return '<div class="lvl"><b>My native language</b>' + chips('native', ME_LANGS) + '<input class="input" id="meNative" placeholder="Other: type it here" value="' + esc(other) + '"></div>' +
+    '<div class="lvl"><b>Explain things to me in</b>' + chips('explain', ME_LANGS.slice(0, 3)) + '</div>' +
+    '<div class="lvl"><b>Show translations in</b>' + chips('gloss', ME_LANGS.slice(0, 3)) + '</div>' +
+    '<div class="lvl"><b>What do you do? <span class="mut small">(optional, helps Claude pick examples)</span></b><input class="input" id="meAbout" placeholder="e.g. medical student, nurse, engineer" value="' + esc(m.about || '') + '"></div>';
+}
+function readMe(m) {
+  if (!m) return;
+  var n = $('#meNative'), ab = $('#meAbout');
+  if (n && n.value.trim()) m.native = n.value.trim().slice(0, 30);
+  if (ab) m.about = ab.value.trim().slice(0, 80);
 }
 function enabledIn(d) { return Object.keys(L).filter(function (k) { return d.langs[k]; }); }
 
@@ -772,10 +832,14 @@ function buildFeed() {
   if (SUB && SUB.feed && SUB.lang === lang) {
     list = listFor(SUB.kind, SUB.key, lang);
   } else {
-    var p = pool(lang);
+    var p = pool(lang), seed = dayKey(), recent = now - 3 * DAY, shown = S.shown || {}, c = S.level[lang];
+    var band = function (w) { var d = w.lv - c; return w.own ? 0 : d === 0 ? 0 : d === 1 ? 1 : d === -1 ? 2 : 3; };
+    var cand = p.filter(function (w) { return !peek(w.id).seen && !(shown[w.id] > recent); });
+    if (cand.length < 20) cand = p.filter(function (w) { return !peek(w.id).seen; });
+    cand = cand.slice(0, 600).sort(function (x, y) { return band(x) - band(y) || hash(x.id + seed) - hash(y.id + seed); });
     var due = words(lang).filter(function (w) { var r = peek(w.id); return r.seen && r.due <= now; })
       .sort(function (a, b) { return peek(a.id).due - peek(b.id).due; });
-    var fresh = p.filter(function (w) { return !peek(w.id).seen; });
+    var fresh = cand;
     var i = 0, j = 0;
     while (list.length < 40 && (i < fresh.length || j < due.length)) {
       if (i < fresh.length) list.push(fresh[i++]);
@@ -825,8 +889,19 @@ function rateHTML(afterReveal) {
 function bindFeed() {
   var f = $('#feed'); if (!f) return;
   f.scrollTop = 0;
-  var t = null; f.addEventListener('scroll', function () { clearTimeout(t); t = setTimeout(enrichAhead, 350); });
+  var t = null; f.addEventListener('scroll', function () { clearTimeout(t); t = setTimeout(function () { enrichAhead(); markShown(); }, 350); });
+  setTimeout(markShown, 1500);
   setTimeout(enrichAhead, 200);
+}
+function markShown() {
+  var f = $('#feed'); if (!f || S.tab !== 'words') return;
+  var idx = Math.min(FEED.length - 1, Math.round(f.scrollTop / Math.max(1, f.clientHeight))), now = Date.now(), changed = false;
+  S.shown = S.shown || {};
+  for (var k = 0; k <= idx; k++) { var w = FEED[k]; if (w && !S.shown[w.id]) { S.shown[w.id] = now; changed = true; } }
+  if (changed) {
+    var ks = Object.keys(S.shown); if (ks.length > 4000) ks.sort(function (a, b) { return S.shown[a] - S.shown[b]; }).slice(0, 1000).forEach(function (k) { delete S.shown[k]; });
+    try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {}
+  }
 }
 function feedNext(card) {
   var f = $('#feed'); if (!f || !card) return;
@@ -899,14 +974,14 @@ function subHTML() {
   var rows = shown.length ? shown.map(function (w) {
     var st = status(w.id), r = peek(w.id);
     return '<div class="box item"><div style="min-width:0;flex:1"><span class="w">' + esc(w.w) + '</span> <span class="mut small">' + esc(w.r) + '</span>' +
-      '<div class="m">' + esc(w.m) + (w.zh && lang !== 'zh' ? ' · ' + esc(w.zh) : '') + '</div>' +
+      '<div class="m">' + esc(w.m) + (glossOf(w) ? ' · ' + esc(glossOf(w)) : '') + '</div>' +
       '<div class="row" style="gap:6px;margin-top:6px"><span class="tag ' + st[1] + '">' + st[0] + '</span><span class="tag">' + esc(lvName(lang, w.lv)) + '</span>' + (w.trap ? '<span class="tag f">trap</span>' : '') + '</div></div>' +
       '<div class="row" style="flex-wrap:nowrap;gap:6px"><button class="ib" data-a="speak" data-id="' + esc(w.id) + '" aria-label="Listen">' + I.spk + '</button>' +
       '<button class="ib" data-a="sheet" data-s="info" data-id="' + esc(w.id) + '" aria-label="More">' + I.info + '</button>' +
       '<button class="ib ' + (r.fav ? 'on' : '') + '" data-a="fav" data-id="' + esc(w.id) + '" aria-label="Favorite">' + I.heart + '</button></div></div>';
   }).join('') + (list.length > 150 ? '<p class="mut small" style="margin:4px">Showing 150 of ' + list.length + '. Use search to find a word.</p>' : '') : '<div class="box card"><p class="mut" style="margin:0">' + (SUB.kind === 'search' ? 'No word found. Try English, the word itself, or pinyin without tones.' : empty) + '</p></div>';
   var acts = list.length ? '<div class="row" style="margin-bottom:16px"><button class="btn" data-a="studyFeed">Study in feed</button><button class="btn b2" data-a="practiceSub" data-m="shuffle">Practice</button>' + (list.length >= 3 ? '<button class="btn b2" data-a="practiceSub" data-m="fuzzy">Do I know them?</button>' : '') + '</div>' : '';
-  var own = SUB.kind === 'own' ? '<div class="sec">Add a word (' + L[lang].name + ')</div><div class="box card"><input class="input" id="nw" placeholder="Word"><input class="input" id="nr" placeholder="Pronunciation (optional)"><input class="input" id="nm" placeholder="Meaning"><input class="input" id="ne" placeholder="Example sentence (optional)"><button class="btn full" data-a="addWord">Add word</button></div>' : '';
+  var own = SUB.kind === 'own' ? '<div class="sec">Add a word (' + L[lang].name + ')</div><div class="box card"><input class="input" id="nw" placeholder="Word"><input class="input" id="nr" placeholder="Pronunciation (optional)"><input class="input" id="nm" placeholder="Meaning"><input class="input" id="ne" placeholder="' + (AI ? 'Example sentence (leave empty and Claude writes one)' : 'Example sentence') + '"><button class="btn full" data-a="addWord">Add word</button></div>' : '';
   return '<div class="head"><button class="link" data-a="back">← Back</button>' + langSeg() + '</div><h1 style="font-size:30px;margin:0 2px 4px">' + esc(subTitle(SUB.kind, SUB.key)) + '</h1>' +
     '<p class="mut" style="margin:0 2px 16px">' + list.length + ' words</p>' + acts + own + rows;
 }
@@ -947,7 +1022,7 @@ function startNode(c, j) {
   var lang = S.lang, chs = chapters(lang), step = S.jp[lang] || 0, s = c * 6 + j;
   if (s > step) return toast('Finish the earlier stops first');
   var ws = chs[c], n = NODES[j], cfg = { kind: 'journey', step: s, lang: lang, title: n.t, words: ws, node: n.k };
-  if (n.k === 'learn') { cfg.items = shuffle(ws).map(function (w) { return mkQ('fuzzy', w); }); }
+  if (n.k === 'learn') { cfg.items = shuffle(ws).map(function (w) { return mkQ('flash', w); }); }
   else if (n.k === 'pairs') { cfg.items = [mkPairs(shuffle(ws).slice(0, 6))]; }
   else if (n.k === 'exam') { cfg.title = 'Chapter ' + (c + 1) + ' exam'; cfg.items = finite(ws, ['meaning', 'guess', 'gap', 'syn'], 10, true); cfg.exam = true; }
   else cfg.items = shuffle(ws).map(function (w) { return mkQ(n.k, w); });
@@ -1011,11 +1086,11 @@ var MODES = {
   rush: { title: 'Rush', types: ['meaning', 'guess', 'gap'], endless: true, perQ: 7000, lives: 3, auto: true },
   perfect: { title: 'Perfection', types: ['meaning', 'guess', 'gap', 'syn'], endless: true, lives: 1, auto: true }
 };
-function practice(mode, scope) {
+function practice(mode, scope, given) {
   var lang = S.lang;
   if (mode === 'test') return levelTest();
   if (mode === 'write' && !aiReady()) return toast('This needs Claude (internet + VPN in the Claude app)');
-  var M = MODES[mode], src = scopeWords(scope, lang);
+  var M = MODES[mode], src = given && given.length ? given.slice() : scopeWords(scope, lang);
   if (mode === 'syn') src = src.filter(synOK);
   if (mode === 'gap') src = src.filter(canGap);
   if (!src.length) {
@@ -1044,10 +1119,15 @@ function levelTest() {
 }
 
 /* ---------- questions ---------- */
-function idxIn(hay, needle) { return hay.toLowerCase().indexOf(needle.toLowerCase()); }
+function idxIn(hay, needle) {
+  var h = hay.toLowerCase(), n = needle.toLowerCase(), i = h.indexOf(n), first = i;
+  var isL = function (ch) { return !!ch && /[a-zà-öø-ÿœæ'\u2019-]/i.test(ch); };
+  while (i !== -1) { if (!isL(h[i - 1]) && !isL(h[i + n.length])) return i; i = h.indexOf(n, i + 1); }
+  return first;
+}
 function canGap(w) { return !!(w.ex && idxIn(w.ex, w.w) >= 0); }
 function synOK(w) { return w.syn && w.syn.length > 0; }
-function gapText(w) { var i = idxIn(w.ex, w.w); return w.ex.slice(0, i) + ' ____ ' + w.ex.slice(i + w.w.length); }
+function gapText(w) { var i = idxIn(w.ex, w.w); return w.ex.slice(0, i) + '____' + w.ex.slice(i + w.w.length); }
 function mkQ(type, w) {
   if (type === 'gap' && !canGap(w)) type = 'meaning';
   if (type === 'syn' && !synOK(w)) type = 'guess';
@@ -1156,7 +1236,7 @@ function wordHead(w) {
 function mcqHTML(it) {
   var w = it.w, done = SES.picked !== null, kick, prompt;
   if (it.type === 'meaning') { kick = 'What does it mean?'; prompt = wordHead(w); }
-  else if (it.type === 'guess') { kick = 'Which word means…'; prompt = '<div class="prompt">' + esc(w.m) + '</div>' + (w.zh && w.lang !== 'zh' && w.lang !== 'en' ? '<div class="mut">' + esc(w.zh) + '</div>' : ''); }
+  else if (it.type === 'guess') { kick = 'Which word means…'; prompt = '<div class="prompt">' + esc(w.m) + '</div>' + (glossOf(w) ? '<div class="mut">' + esc(glossOf(w)) + '</div>' : ''); }
   else if (it.type === 'gap') { kick = 'Fill the gap'; prompt = '<div class="prompt">' + esc(gapText(w)) + '</div>' + (w.exT ? '<div class="mut small">' + esc(w.exT) + '</div>' : ''); }
   else { kick = 'Pick a synonym of'; prompt = wordHead(w); }
   var opts = it.opts.map(function (o, k) {
@@ -1167,7 +1247,7 @@ function mcqHTML(it) {
   var fb = '';
   if (done) {
     var ok = SES.picked === it.ans;
-    fb = '<div class="fbk"><b>' + (SES.picked === -1 ? '⏱ Time\'s up.' : ok ? '✓ Nice.' : '✗ Not quite.') + '</b> ' + (it.type !== 'meaning' ? '<b>' + esc(w.w) + '</b> = ' : '') + esc(w.m) + (w.zh && w.lang !== 'zh' ? ' · ' + esc(w.zh) : '') +
+    fb = '<div class="fbk"><b>' + (SES.picked === -1 ? '⏱ Time\'s up.' : ok ? '✓ Nice.' : '✗ Not quite.') + '</b> ' + (it.type !== 'meaning' ? '<b>' + esc(w.w) + '</b> = ' : '') + esc(w.m) + (glossOf(w) ? ' · ' + esc(glossOf(w)) : '') +
       (!ok && w.trap ? '<div class="blk trap"><b>Common trap</b>' + esc(w.trap) + '</div>' : '') +
       (w.ex && it.type !== 'gap' ? '<div class="blk"><i>' + esc(w.ex) + '</i>' + (w.exT ? '<br><span class="mut small">' + esc(w.exT) + '</span>' : '') + '</div>' : '') + '</div>' +
       (SES.cfg.auto ? '' : '<button class="btn full" data-a="next">Continue</button>');
@@ -1177,7 +1257,7 @@ function mcqHTML(it) {
 }
 function writeHTML(it) {
   var w = it.w, r = SES.ai;
-  var head = '<div class="box q"><div class="kick">Use it in a sentence</div>' + wordHead(w) + '<div style="margin-top:8px;font-weight:700">' + esc(w.m) + (w.zh && w.lang !== 'zh' ? ' · ' + esc(w.zh) : '') + '</div>' + (w.ex ? '<div class="mut small" style="margin-top:6px">e.g. ' + esc(w.ex) + '</div>' : '') + '</div>';
+  var head = '<div class="box q"><div class="kick">Use it in a sentence</div>' + wordHead(w) + '<div style="margin-top:8px;font-weight:700">' + esc(w.m) + (glossOf(w) ? ' · ' + esc(glossOf(w)) : '') + '</div>' + (w.ex ? '<div class="mut small" style="margin-top:6px">e.g. ' + esc(w.ex) + '</div>' : '') + '</div>';
   if (!r) return head + '<textarea class="input" id="sesAns" rows="3" placeholder="Write your own sentence in ' + LNAME[w.lang] + '…"></textarea>' +
     '<button class="btn full" data-a="sesCheck"' + (SES.busy ? ' disabled' : '') + '>' + (SES.busy ? '✨ Claude is reading…' : 'Check with Claude') + '</button><button class="btn b2 full" data-a="next">Skip</button>';
   return head + '<div class="aibox"><div>' + (r.ok ? '<span class="tag k">✓ Natural and correct</span>' : '<span class="tag" style="background:var(--d)">✎ Corrected</span>') + '</div>' +
@@ -1186,11 +1266,11 @@ function writeHTML(it) {
 }
 function selfHTML(it) {
   var w = it.w, fz = it.type === 'fuzzy';
-  if (fz && SES.ai) return '<div class="box q"><div class="kick">Do I really know it?</div>' + wordHead(w) + '<div class="def" style="font-family:Fraunces,Georgia,serif;font-size:21px;font-weight:600;margin-top:14px">' + esc(w.m) + '</div>' + (w.zh && w.lang !== 'zh' ? '<div style="font-weight:700;margin-top:4px">' + esc(w.zh) + '</div>' : '') + '</div>' + verdictHTML(SES.ai, SES.ans) + (w.trap ? '<div class="blk trap"><b>Common trap</b>' + esc(w.trap) + '</div>' : '') + '<button class="btn full" data-a="next">Continue</button>';
+  if (fz && SES.ai) return '<div class="box q"><div class="kick">Do I really know it?</div>' + wordHead(w) + '<div class="def" style="font-family:Fraunces,Georgia,serif;font-size:21px;font-weight:600;margin-top:14px">' + esc(w.m) + '</div>' + (glossOf(w) ? '<div style="font-weight:700;margin-top:4px">' + esc(glossOf(w)) + '</div>' : '') + '</div>' + verdictHTML(SES.ai, SES.ans) + (w.trap ? '<div class="blk trap"><b>Common trap</b>' + esc(w.trap) + '</div>' : '') + '<button class="btn full" data-a="next">Continue</button>';
   if (fz && AI && !SES.rev) return '<div class="box q"><div class="kick">Type the meaning, Claude checks it</div>' + wordHead(w) + '</div><textarea class="input" id="sesAns" rows="2" placeholder="English, 中文 or العربية…"></textarea>' +
     '<button class="btn full" data-a="sesCheck"' + (SES.busy ? ' disabled' : '') + '>' + (SES.busy ? '✨ Claude is checking…' : 'Check with Claude') + '</button><button class="btn b2 full" data-a="srev">Just show it</button>';
   var reveal = SES.rev ? '<div class="def" style="font-family:Fraunces,Georgia,serif;font-size:21px;font-weight:600;margin-top:14px">' + esc(w.m) + '</div>' +
-    (w.zh && w.lang !== 'zh' ? '<div style="font-weight:700;margin-top:4px">' + esc(w.zh) + '</div>' : '') +
+    (glossOf(w) ? '<div style="font-weight:700;margin-top:4px">' + esc(glossOf(w)) + '</div>' : '') +
     (w.ex ? '<div class="blk" style="text-align:left"><i>' + esc(w.ex) + '</i>' + (w.exT ? '<br><span class="mut small">' + esc(w.exT) + '</span>' : '') + '</div>' : '') +
     (fz && w.trap ? '<div class="blk trap" style="text-align:left"><b>Common trap</b>' + esc(w.trap) + '</div>' : '') : '';
   var btns = !SES.rev ? '<button class="btn full" data-a="srev">' + (fz ? 'Check my meaning' : 'Flip card') + '</button>'
@@ -1233,7 +1313,7 @@ function resultHTML() {
 /* ---------- profile tab ---------- */
 function profileHTML() {
   var now = Date.now();
-  var tiles = [['levels', 'levels', 'Your levels'], ['follow', 'follow', 'Topics you follow'], ['themes', 'themes', 'Themes'], ['remind', 'remind', 'Goal & reminder'], ['voices', 'voices', 'Voices'], ['saver', 'saver', 'Screen saver']];
+  var tiles = [['me', 'own', 'About you'], ['levels', 'levels', 'Your levels'], ['follow', 'follow', 'Topics you follow'], ['themes', 'themes', 'Themes'], ['remind', 'remind', 'Goal & reminder'], ['voices', 'voices', 'Voices'], ['saver', 'saver', 'Screen saver']];
   var langs = enabledLangs().map(function (k) {
     var all = words(k), seen = all.filter(function (w) { return peek(w.id).seen; }).length, kn = all.filter(function (w) { return known(w.id); }).length, fz = all.filter(function (w) { return peek(w.id).fuzzy; }).length, tot = pool(k).length;
     var chs = chapters(k).length, cdone = Math.floor((S.jp[k] || 0) / 6);
@@ -1260,7 +1340,7 @@ function profileHTML() {
     '<button class="btn b2 full" data-a="sendCopy">Copy my progress</button>' + (NATIVE ? '<button class="btn b2 full" data-a="importOpen">Paste progress here</button>' : '') +
     (NATIVE ? '<p class="small" style="margin:12px 0 0"><b>🛟 Automatic backup:</b> ' + (S.lastBackup ? 'saved ' + new Date(S.lastBackup).toLocaleString() : 'starts after your first word') + '<br><span class="mut">In your phone\'s Documents/SlowWords folder. It stays even if the app is deleted, and comes back by itself when you reinstall.</span></p><label class="btn b2 full" style="display:block;text-align:center">Restore from a backup file<input type="file" accept=".txt,text/plain" data-c="restoreFile" hidden></label>' : '') + '</div>' +
     '<div class="box card"><button class="btn b3" data-a="reset">Erase all progress</button></div>' +
-    '<p class="mut small" style="margin:8px 4px 0;line-height:1.5">Word lists: complete-hsk-vocabulary (MIT), ECDICT (MIT), Apera word lists (apera.me, CC BY-SA 4.0). Extra examples and notes are written by Claude.</p>';
+    '<p class="mut small" style="margin:8px 4px 0;line-height:1.5">Word lists: complete-hsk-vocabulary (MIT), ECDICT (MIT), Apera word lists (apera.me, CC BY-SA 4.0). Example sentences: Tatoeba (tatoeba.org, CC BY 2.0 FR); French examples and extra notes written by Claude.' + (NATIVE ? ' Internet pronunciation: Youdao / Baidu.' : '') + '</p>';
 }
 
 /* ---------- sheets ---------- */
@@ -1273,6 +1353,7 @@ function openSheet(name, id) {
       return '<button class="chip ' + (S.level[k] === x[0] ? 'on' : '') + '" data-a="setLevel" data-l="' + k + '" data-v="' + x[0] + '">' + x[1] + '</button>';
     }).join('') + '</div></div>';
   }).join('') + '<button class="btn b2 full" data-a="prac" data-m="test">Take the ' + L[S.lang].name + ' level test</button>';
+  else if (name === 'me') h = '<h2>About you</h2><p class="mut">Claude uses this for explanations, translations and examples.</p>' + meHTML(S.me, 'sheet') + '<button class="btn full" data-a="saveMe">Save</button>';
   else if (name === 'follow') h = '<h2>Topics you follow</h2><p class="mut">Your feed and journey use these topics.</p>' + ['med', 'life', 'acad'].map(function (t) {
     return '<button class="box opick ' + (S.topics[t] ? 'on' : '') + '" data-a="togTopic" data-t="' + t + '"><span style="font-size:22px">' + (S.topics[t] ? '✓' : '○') + '</span><b>' + TOPIC[t] + '</b></button>';
   }).join('') + '<button class="box opick ' + (S.traps ? 'on' : '') + '" data-a="togTraps"><span style="font-size:22px">' + (S.traps ? '✓' : '○') + '</span><span><b>Words I think I know first</b><small>False friends and misused words come earlier</small></span></button>';
@@ -1284,6 +1365,20 @@ function openSheet(name, id) {
     '<div class="blk"><b>Your note to yourself</b><span class="small mut">Shown on your profile and in the screen saver.</span><input class="input" id="remTxt" value="' + esc(S.reminder) + '"><button class="btn full" data-a="saveRem">Save</button></div>' +
     (NATIVE ? '<div class="blk"><label class="row sp"><span><b style="margin:0">Daily notification</b><span class="small mut">A gentle push with a word, every day</span></span><input type="checkbox" data-c="remindOn"' + (S.remindOn ? ' checked' : '') + '></label><input class="input" type="time" data-c="remindAt" value="' + esc(S.remindAt || '19:30') + '"></div>'
       : '<p class="mut small">This page can\'t send phone notifications. Your daily Claude reminder comes at 7:32 pm, and the Android app can send its own.</p>');
+  else if (name === 'voices' && NATIVE) {
+    h = '<h2>Voices</h2><p class="mut">The app uses your phone\'s voice when it has one. If not, it plays the pronunciation from the internet automatically (works in China, no VPN needed).</p>' +
+      Object.keys(L).map(function (k) { return '<div class="blk"><div class="row sp"><b style="margin:0">' + L[k].name + '</b><span class="small mut" id="vs-' + k + '">checking…</span></div><button class="btn b2 full" data-a="testVoice" data-l="' + k + '">▶ Test</button></div>'; }).join('') +
+      '<div class="blk"><b>Speed</b><input class="range" type="range" min="0.6" max="1.2" step="0.05" value="' + S.rate + '" data-c="rate"></div>' +
+      '<button class="btn b2 full" data-a="installVoices">Install phone voices (optional)</button>';
+    setTimeout(function () {
+      var NT = plug('TextToSpeech');
+      Object.keys(L).forEach(function (k) {
+        var el = $('#vs-' + k); if (!el) return;
+        if (!NT || !NT.isLanguageSupported) { el.textContent = 'internet voice'; return; }
+        NT.isLanguageSupported({ lang: TTSLANG[k] }).then(function (r) { VOICEOK[k] = !!r.supported; el.textContent = r.supported ? '✓ phone voice' : 'internet voice'; }, function () { el.textContent = 'internet voice'; });
+      });
+    }, 50);
+  }
   else if (name === 'voices') {
     var has = 'speechSynthesis' in window;
     h = '<h2>Voices</h2><p class="mut">Pronunciation uses the voices on your device.</p>' + (has ? Object.keys(L).map(function (k) {
@@ -1306,7 +1401,7 @@ function infoSheet(w) {
   if (!w) return '<h2>Not found</h2>';
   var r = peek(w.id), st = status(w.id);
   return '<h2 class="serif" style="font-size:36px">' + esc(w.w) + '</h2><div class="row mut" style="font-weight:700"><button class="spk" data-a="speak" data-id="' + esc(w.id) + '">' + I.spk + '</button>' + esc(w.r) + ' · <i>' + esc(w.pos) + '</i> <span class="tag ' + st[1] + '">' + st[0] + '</span></div>' +
-    '<div class="blk"><b>Meaning</b>' + esc(w.m) + (w.zh && w.lang !== 'zh' ? '<br>' + esc(w.zh) : '') + '</div>' +
+    '<div class="blk"><b>Meaning</b>' + esc(w.m) + (glossOf(w) ? '<br>' + esc(glossOf(w)) : '') + '</div>' +
     (w.trap ? '<div class="blk trap"><b>Common trap</b>' + esc(w.trap) + '</div>' : '') +
     (w.ex ? '<div class="blk"><b>Example</b><i>' + esc(w.ex) + '</i>' + (w.exT ? '<br><span class="mut">' + esc(w.exT) + '</span>' : '') + '</div>' : '') +
     (w.syn.length ? '<div class="blk"><b>Synonyms</b><div class="row" style="gap:6px">' + w.syn.map(function (s) { return '<span class="tag l">' + esc(s) + '</span>'; }).join('') + '</div></div>' : '') +
@@ -1343,7 +1438,7 @@ function startSaver() {
   function clock() { var d = new Date(); $('#sclock').textContent = ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); }
   function show() {
     var s = $('#sword'); if (!s) return; s.style.opacity = 0;
-    setTimeout(function () { var w = list[i++ % list.length]; s.innerHTML = '<div class="w">' + esc(w.w) + '</div><div class="m">' + esc(w.r) + ' · ' + esc(w.m) + (w.zh && w.lang !== 'zh' ? ' · ' + esc(w.zh) : '') + '</div>'; s.style.opacity = 1; }, 1200);
+    setTimeout(function () { var w = list[i++ % list.length]; s.innerHTML = '<div class="w">' + esc(w.w) + '</div><div class="m">' + esc(w.r) + ' · ' + esc(w.m) + (glossOf(w) ? ' · ' + esc(glossOf(w)) : '') + '</div>'; s.style.opacity = 1; }, 1200);
   }
   clock(); show();
   SAVER = { c: setInterval(clock, 5000), s: setInterval(show, 11000) };
@@ -1420,7 +1515,7 @@ function mergeIn(o) {
   });
   var have = {}; S.custom.forEach(function (c) { have[c.id] = 1; }); (R.custom || []).forEach(function (c) { if (!have[c.id]) S.custom.push(c); });
   S.importBase = S.importBase || {}; var base = S.importBase[o.dev] || {};
-  ['zh', 'en', 'fr'].forEach(function (k) {
+  LKEYS.forEach(function (k) {
     var inc = (R.xpL && R.xpL[k]) || 0, dlt = inc - (base[k] || 0); if (dlt > 0) S.xpL[k] = (S.xpL[k] || 0) + dlt;
     S.jp[k] = Math.max(S.jp[k] || 0, (R.jp && R.jp[k]) || 0);
     var x = S.streaks[k], y = R.streaks && R.streaks[k];
@@ -1430,13 +1525,14 @@ function mergeIn(o) {
   Object.keys(R.days || {}).forEach(function (d) { var e = R.days[d]; if (!e || typeof e !== 'object') return; S.days[d] = S.days[d] || {}; Object.keys(e).forEach(function (k) { S.days[d][k] = Math.max(S.days[d][k] || 0, e[k]); }); });
   var tk = dayKey();
   if (R.day && R.day.d === tk && R.day.ids && !Array.isArray(R.day.ids)) {
-    if (S.day.d !== tk) S.day = { d: tk, ids: { zh: [], en: [], fr: [] } };
+    if (S.day.d !== tk) S.day = { d: tk, ids: perLang(function () { return []; }) };
     Object.keys(R.day.ids).forEach(function (k) { var u = S.day.ids[k] || []; R.day.ids[k].forEach(function (id) { if (u.indexOf(id) < 0) u.push(id); }); S.day.ids[k] = u; S.days[tk] = S.days[tk] || {}; S.days[tk][k] = Math.max(S.days[tk][k] || 0, u.length); });
   }
   var seenH = {}; S.hist = S.hist.concat(R.hist || []).filter(function (h) { if (seenH[h.id]) return false; seenH[h.id] = 1; return true; }).slice(0, 200);
   S.sess = S.sess.concat((R.sess || []).filter(function (x) { return !S.sess.some(function (y) { return y.d === x.d && y.t === x.t && y.s === x.s && y.n === x.n; }); })).slice(0, 80);
   if (R.onboarded) S.onboarded = true;
-  if (typeof DIRTY === 'object' && DIRTY) DIRTY = { state: true, zh: true, en: true, fr: true };
+  ensureLangs();
+  if (typeof DIRTY === 'object' && DIRTY) DIRTY = allDirty(true);
   save();
 }
 function copyText(t) {
@@ -1494,8 +1590,23 @@ function scheduleReminder() {
 
 /* ---------- Claude: AI features + sync ---------- */
 var AI = null, TTS = null, DB = null, UID = null, AIPAUSE = 0, AIARMED = false, INFL = {}, ACTIVE = 0, SYNCED = false;
-var LNAME = { zh: 'Chinese', en: 'English', fr: 'French' };
-function trLang(lang) { return lang === 'en' ? 'Chinese' : 'English'; }
+var LNAME = perLang(function (k) { return LANGS[k].full; });
+function glossLang() { return (S.me && S.me.gloss) || 'English'; }
+function trLang(lang) { var g = glossLang(); return g === LNAME[lang] ? (lang === 'en' ? 'Chinese' : 'English') : g; }
+function explainIn() { return (S.me && S.me.explain) || 'English'; }
+function learner(lang) {
+  var m = S.me || {};
+  return 'The learner' + (m.native ? ' is a native ' + m.native + ' speaker' : '') + (m.about ? ' (' + m.about.slice(0, 80) + ')' : '') + ' learning ' + LNAME[lang] + ' at level ' + lvName(lang, S.level[lang]) + '.';
+}
+// short translation of a word in the language the learner reads translations in
+function glossOf(w) {
+  if (!w) return '';
+  var g = glossLang(), e = ENR[w.id];
+  if (g === LNAME[w.lang]) return '';
+  if (e && e.gl && e.glL === g) return e.gl;
+  if (w.lang !== 'zh' && w.zh && (g === 'Chinese' || (S.langs && S.langs.zh))) return w.zh;
+  return '';
+}
 function lvText(lang) { return LNAME[lang] + ' ' + lvName(lang, S.level[lang]); }
 function aiErr(e, quiet) {
   var c = e && e.code;
@@ -1508,12 +1619,12 @@ function aiErr(e, quiet) {
 function aiReady() { return AI && Date.now() > AIPAUSE; }
 function hexId(s) { var b = new TextEncoder().encode(s), h = ''; for (var i = 0; i < b.length && h.length < 180; i++) h += ('0' + b[i].toString(16)).slice(-2); return h; }
 function enrDoc(w) { return DB.collection('enrich').doc(w.lang + '-' + hexId(w.w)); }
-function needsEnr(w) { return w && w.bulk && !ENR[w.id] && !INFL[w.id]; }
+function needsEnr(w) { return w && (w.bulk || w.own) && !ENR[w.id] && !INFL[w.id]; }
 var enrSaveT = null;
 function saveEnr() { clearTimeout(enrSaveT); enrSaveT = setTimeout(function () { try { var ks = Object.keys(ENR); if (ks.length > 4000) ks.slice(0, ks.length - 4000).forEach(function (k) { delete ENR[k]; }); localStorage.setItem('slow-words-enr', JSON.stringify(ENR)); } catch (e) {} }, 800); }
 function cleanEnr(o, w) {
   var s = function (x, n) { return typeof x === 'string' ? x.trim().slice(0, n) : ''; };
-  var e = { r: s(o.r, 60), m: s(o.m, 140), zh: w.lang === 'zh' ? '' : s(o.zh, 40), ex: s(o.ex, 220), exT: s(o.exT, 240), note: s(o.note, 220), trap: s(o.trap, 240),
+  var e = { r: s(o.r, 60), m: s(o.m, 140), gl: s(o.gl, 60), glL: glossLang(), ex: s(o.ex, 220), exT: s(o.exT, 240), note: s(o.note, 220), trap: s(o.trap, 240),
     syn: Array.isArray(o.syn) ? o.syn.filter(function (x) { return typeof x === 'string' && x.trim(); }).map(function (x) { return x.trim().slice(0, 30); }).slice(0, 3) : [] };
   if (e.ex && w.ex === '' && e.ex.toLowerCase().indexOf(w.w.toLowerCase()) === -1) { e.ex = ''; e.exT = ''; }
   return e;
@@ -1530,15 +1641,15 @@ function enrich(list) {
     batch.forEach(function (w, i) { if (found[i] && found[i].m) { ENR[w.id] = cleanEnr(found[i], w); applyEnr(w); patchCard(w); } else todo.push(w); });
     if (!todo.length) return;
     var lang = todo[0].lang;
-    var prompt = 'You write vocabulary cards for a learner. The learner speaks English, Chinese (HSK 5) and Arabic, studies medicine, and is learning ' + LNAME[lang] + ' at level ' + lvName(lang, S.level[lang]) + '.\n' +
+    var prompt = 'You write vocabulary cards for a language learner. ' + learner(lang) + '\n' +
       'For EACH word below write one card. Reply with ONLY a JSON array, one object per word, in the same order, with these keys:\n' +
-      '"id" (copy it), "r" (pronunciation: ' + (lang === 'zh' ? 'pinyin with tone marks, syllables joined like "zhěnduàn"' : 'IPA between slashes') + '), ' +
+      '"id" (copy it), "r" (pronunciation: ' + LANGS[lang].pron + '), ' +
       '"m" (precise English meaning of the most common sense, max 12 words), ' +
-      '"zh" (' + (lang === 'zh' ? 'empty string' : 'short Chinese translation, max 10 characters') + '), ' +
+      '"gl" (' + (glossLang() === LNAME[lang] ? 'empty string' : 'short translation of the word into ' + glossLang() + ', max 6 words') + '), ' +
       '"ex" (one natural, everyday example sentence in ' + LNAME[lang] + ' that contains the exact form of the word unchanged; keep it simple for the level), ' +
       '"exT" (translation of ex into ' + trLang(lang) + '), ' +
       '"syn" (array of up to 3 single-word synonyms in ' + LNAME[lang] + ', [] if none), ' +
-      '"note" (one short sentence: origin, ' + (lang === 'zh' ? 'what each character means, ' : '') + 'or a usage tip), ' +
+      '"note" (one short sentence: origin, ' + (LANGS[lang].chars ? 'what each character means, ' : '') + 'or a usage tip), ' +
       '"trap" (one short sentence about a REAL common misunderstanding, false friend, or confusion with a similar-looking or similar-sounding word; empty string if there is none).\n' +
       'Accuracy matters more than style: never invent meanings, tones or usages.\nWords:\n' +
       JSON.stringify(todo.map(function (w) { return { id: w.id, word: w.w, pron: w.r, pos: w.pos, dictionary_meaning: w.m0 || w.m }; }));
@@ -1571,7 +1682,7 @@ function patchCard(w) {
   });
 }
 function revealInner(w) {
-  var gloss = w.zh && w.lang !== 'zh' ? '<div class="gl">' + esc(w.zh) + '</div>' : '';
+  var gloss = glossOf(w) ? '<div class="gl">' + esc(glossOf(w)) + '</div>' : '';
   var ex = w.ex ? '<div class="ex">' + esc(w.ex) + (w.exT ? '<span>' + esc(w.exT) + '</span>' : '') + '</div>' : (w.bulk && AI ? '<div class="ex mut small" style="font-style:normal">✨ Claude is writing an example…</div>' : '');
   var trap = w.trap ? '<div class="trapline">⚠️ ' + esc(w.trap) + '</div>' : '';
   return '<div class="def">' + esc(w.m) + '</div>' + gloss + ex + trap;
@@ -1597,9 +1708,9 @@ function aiCheck(card) {
 }
 function judge(w, ans) {
   var prompt = 'A learner is testing whether they REALLY know a ' + LNAME[w.lang] + ' word. Judge only the meaning, not spelling or language.\n' +
-    'Word: ' + w.w + (w.r ? ' (' + w.r + ')' : '') + (w.pos ? ', ' + w.pos : '') + '\nReference meaning: ' + w.m + (w.zh && w.lang !== 'zh' ? ' / ' + w.zh : '') + (w.ex ? '\nExample: ' + w.ex : '') +
-    '\nLearner\'s answer (may be English, Chinese or Arabic): "' + ans.slice(0, 300) + '"\n' +
-    'Reply with ONLY JSON: {"verdict": "exact" | "close" | "wrong", "feedback": "1-2 short, kind sentences in English: what they got right, the precise meaning, and the nuance they missed if any"}.\n' +
+    'Word: ' + w.w + (w.r ? ' (' + w.r + ')' : '') + (w.pos ? ', ' + w.pos : '') + '\nReference meaning: ' + w.m + (glossOf(w) ? ' / ' + glossOf(w) : '') + (w.ex ? '\nExample: ' + w.ex : '') +
+    '\nLearner\'s answer (may be in any language): "' + ans.slice(0, 300) + '"\n' +
+    'Reply with ONLY JSON: {"verdict": "exact" | "close" | "wrong", "feedback": "1-2 short, kind sentences in ' + explainIn() + ': what they got right, the precise meaning, and the nuance they missed if any"}.\n' +
     'exact = same core meaning (a correct translation or synonym counts). close = related or partly right but too vague, too broad/narrow, or missing a key nuance. wrong = a different meaning or no idea.';
   return AI.json(prompt, { modelTier: 'quick', cache: false }).then(function (r) {
     var v = r && /^(exact|close|wrong)$/.test(r.verdict) ? r.verdict : 'close';
@@ -1628,7 +1739,7 @@ function sesCheck() {
 }
 function checkSentence(w, s) {
   var prompt = 'A learner of ' + LNAME[w.lang] + ' (level ' + lvName(w.lang, S.level[w.lang]) + ') wrote a sentence using the word "' + w.w + '" (' + w.m + ').\nTheir sentence: "' + s.slice(0, 400) + '"\n' +
-    'Check grammar, naturalness and whether the word is used correctly. Reply with ONLY JSON: {"ok": true or false, "corrected": "the corrected, natural sentence (the same sentence if it is already good)", "explanation": "1-3 short, kind sentences in English about any mistake, especially how this word is used", "translation": "translation of the corrected sentence into ' + trLang(w.lang) + '"}';
+    'Check grammar, naturalness and whether the word is used correctly. Reply with ONLY JSON: {"ok": true or false, "corrected": "the corrected, natural sentence (the same sentence if it is already good)", "explanation": "1-3 short, kind sentences in ' + explainIn() + ' about any mistake, especially how this word is used", "translation": "translation of the corrected sentence into ' + trLang(w.lang) + '"}';
   return AI.json(prompt, { cache: false }).then(function (r) {
     return { ok: !!(r && r.ok), corrected: r && typeof r.corrected === 'string' ? r.corrected.slice(0, 400) : s, explanation: r && typeof r.explanation === 'string' ? r.explanation.slice(0, 500) : '', translation: r && typeof r.translation === 'string' ? r.translation.slice(0, 400) : '' };
   });
@@ -1641,9 +1752,9 @@ function askWord(id, kind) {
   var q = kind === 'free' ? ($('#askQ') && $('#askQ').value.trim()) : '';
   if (kind === 'free' && !q) { toast('Type a question first'); return; }
   var task = { deeper: 'Explain the precise meaning and its nuance, and how it differs from 2 similar words a learner might confuse it with.', examples: 'Give 3 natural example sentences at different situations, each with a translation into ' + trLang(w.lang) + '.', colloc: 'Show the most useful collocations and fixed phrases with this word, each with a short translation.', free: 'Answer the learner\'s question: ' + q }[kind];
-  var prompt = 'You are a concise, friendly language tutor. The learner speaks English, Chinese (HSK 5) and Arabic, studies medicine in China, and is learning ' + LNAME[w.lang] + ' at level ' + lvName(w.lang, S.level[w.lang]) + '.\n' +
-    'Word: ' + w.w + (w.r ? ' (' + w.r + ')' : '') + (w.pos ? ', ' + w.pos : '') + '. Meaning: ' + w.m + (w.zh && w.lang !== 'zh' ? ' / ' + w.zh : '') + '.\n' + task + '\n' +
-    'Keep it under 130 words. Plain text with short lines; use **bold** for the key words; add the Chinese (中文) for key terms when helpful. No headings.';
+  var prompt = 'You are a concise, friendly language tutor. ' + learner(w.lang) + ' Answer in ' + explainIn() + '.\n' +
+    'Word: ' + w.w + (w.r ? ' (' + w.r + ')' : '') + (w.pos ? ', ' + w.pos : '') + '. Meaning: ' + w.m + (glossOf(w) ? ' / ' + glossOf(w) : '') + '.\n' + task + '\n' +
+    'Keep it under 130 words. Plain text with short lines; use **bold** for the key words; add the ' + trLang(w.lang) + ' translation for key terms when helpful. No headings.';
   var out = $('#aiOut'); if (!out) return;
   out.style.display = 'block'; out.innerHTML = '✨ Claude is thinking…';
   if (ASKCTL) ASKCTL.abort(); ASKCTL = new AbortController();
@@ -1655,7 +1766,7 @@ function storySheet() {
   if (ws.length < 3) ws = ws.concat(pool(lang).filter(function (w) { return ws.indexOf(w) === -1; }).slice(0, 6 - ws.length));
   var h = '<h2>A story with your words</h2><p class="mut">' + LNAME[lang] + ' · ' + ws.map(function (w) { return esc(w.w); }).join(' · ') + '</p><div class="blk" id="aiOut">✨ Claude is writing…</div><div class="row" style="margin-top:12px"><button class="btn" data-a="story">New story</button><button class="btn b2" data-a="speakStory">🔊 Listen</button></div>';
   openRaw(h);
-  var prompt = 'Write a short, calm, slightly funny story (80-120 words) in ' + LNAME[lang] + ' for a learner at level ' + lvName(lang, S.level[lang]) + '. The learner is a medical student living in China. Use ALL of these words naturally: ' + ws.map(function (w) { return w.w; }).join(', ') + '. Mark each of these words with **double asterisks** every time it appears. Keep the rest of the vocabulary easy. After the story write a line with only --- and then the translation into ' + trLang(lang) + '. No title.';
+  var prompt = 'Write a short, calm, slightly funny story (80-120 words) in ' + LNAME[lang] + ' for a learner at level ' + lvName(lang, S.level[lang]) + '. ' + (S.me && S.me.about ? 'About the learner: ' + S.me.about.slice(0, 80) + '. ' : '') + 'Use ALL of these words naturally: ' + ws.map(function (w) { return w.w; }).join(', ') + '. Mark each of these words with **double asterisks** every time it appears. Keep the rest of the vocabulary easy. After the story write a line with only --- and then the translation into ' + trLang(lang) + '. No title.';
   if (ASKCTL) ASKCTL.abort(); ASKCTL = new AbortController();
   var out = $('#aiOut');
   AI(prompt, { signal: ASKCTL.signal, cache: false, onText: function (u) { out.innerHTML = fmtAI(u.text); } })
@@ -1663,7 +1774,8 @@ function storySheet() {
 }
 
 // Sync progress to the Claude account
-var pushT = null, pushing = Promise.resolve(), DIRTY = { state: false, zh: false, en: false, fr: false };
+function allDirty(v) { var o = perLang(function () { return v; }); o.state = v; return o; }
+var pushT = null, pushing = Promise.resolve(), DIRTY = allDirty(false);
 function stateBody() {
   var o = {}; Object.keys(S).forEach(function (k) { if (k !== 'srs') o[k] = S[k]; });
   o.hist = (S.hist || []).slice(0, 120); o.sess = (S.sess || []).slice(0, 40);
@@ -1680,30 +1792,30 @@ function schedulePush() {
 }
 function pushNow() {
   if (!DB || !UID) return;
-  var col = DB.collection('data/users/' + UID), d = DIRTY; DIRTY = { state: false, zh: false, en: false, fr: false };
+  var col = DB.collection('data/users/' + UID), d = DIRTY; DIRTY = allDirty(false);
   pushing = pushing.then(function () {
     var jobs = [];
     if (d.state) jobs.push(function () { return col.doc('state').set(stateBody()); });
-    ['zh', 'en', 'fr'].forEach(function (k) { if (d[k]) jobs.push(function () { return col.doc('srs-' + k).set(srsBody(k)); }); });
+    LKEYS.forEach(function (k) { if (d[k]) jobs.push(function () { return col.doc('srs-' + k).set(srsBody(k)); }); });
     return jobs.reduce(function (p, j) { return p.then(j); }, Promise.resolve());
   }).then(function () { SYNCED = true; }, function (e) { if (e && e.code === 'quota_exceeded') toast('Cloud storage is full; progress stays on this device'); });
 }
 function pullRemote() {
   var col = DB.collection('data/users/' + UID);
-  return Promise.all([col.doc('state').get()].concat(['zh', 'en', 'fr'].map(function (k) { return col.doc('srs-' + k).get(); }))).then(function (ds) {
+  return Promise.all([col.doc('state').get()].concat(LKEYS.map(function (k) { return col.doc('srs-' + k).get(); }))).then(function (ds) {
     var st = ds[0].exists ? ds[0].data() : null;
     if (st && st.u > (S.updatedAt || 0)) {
       var remote = JSON.parse(st.s), srs = {};
       ds.slice(1).forEach(function (d) { if (d.exists) Object.assign(srs, JSON.parse(d.data().s || '{}')); });
       var keepOnb = S.onboarded;
-      S = Object.assign(fresh(), remote); S.srs = srs; S.updatedAt = st.u;
+      S = Object.assign(fresh(), remote); S.srs = srs; S.updatedAt = st.u; ensureLangs();
       if (!S.onboarded && keepOnb) S.onboarded = true;
       try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {}
       SYNCED = true;
       if (!SES && !ONB && !$('#veil')) render();
       toast('☁ Progress synced');
     } else {
-      DIRTY = { state: true, zh: true, en: true, fr: true }; pushNow();
+      DIRTY = allDirty(true); pushNow();
     }
   });
 }
@@ -1745,13 +1857,15 @@ function act(d, el) {
       if (SUB && !SUB.feed && S.tab === 'topics') render(); break;
     case 'share':
       var sw = findW(d.id); if (!sw) break;
-      var txt = sw.w + ' (' + sw.r + ') — ' + sw.m + (sw.zh && sw.lang !== 'zh' ? ' / ' + sw.zh : '') + (sw.ex ? '\n' + sw.ex : '');
+      var txt = sw.w + ' (' + sw.r + ') — ' + sw.m + (glossOf(sw) ? ' / ' + glossOf(sw) : '') + (sw.ex ? '\n' + sw.ex : '');
       try { navigator.clipboard.writeText(txt).then(function () { toast('Copied. Paste it anywhere.'); }, function () { toast('Copy is blocked here'); }); } catch (e) { toast('Copy is blocked here'); }
       break;
     case 'sheet': if (d.s === 'stats') STATSL = S.lang; openSheet(d.s, d.id); break;
     case 'statsFor': STATSL = d.l; openSheet('stats'); break;
     case 'closeSheet': closeSheet(); break;
     case 'openAI': nativeLaunch(true); break;
+    case 'saveMe': readMe(S.me); save(); closeSheet(); toast('Saved'); render(); break;
+    case 'installVoices': var NTi = plug('TextToSpeech'); if (NTi && NTi.openInstall) NTi.openInstall().catch(function () { toast('Open Android Settings → Text-to-speech'); }); else toast('Open Android Settings → Text-to-speech'); break;
     case 'sendAI': sendProgress(true); break;
     case 'sendCopy': sendProgress(false); break;
     case 'importOpen': importSheet(); break;
@@ -1776,6 +1890,7 @@ function act(d, el) {
     case 'addWord':
       var nw = $('#nw').value.trim(), nm = $('#nm').value.trim();
       if (!nw || !nm) { toast('Add the word and its meaning'); break; }
+      if (!AI && !$('#ne').value.trim()) { toast('Add an example sentence too'); break; }
       S.custom.push({ id: 'own' + Date.now() + ':' + S.lang, lang: S.lang, w: nw, r: $('#nr').value.trim(), m: nm, ex: $('#ne').value.trim() });
       save(); toast('Added. It will show up in your feed.'); render(); break;
     case 'node': startNode(+d.c, +d.j); break;
@@ -1800,15 +1915,15 @@ function act(d, el) {
       renderSes(); break;
     case 'quit': quit(); break;
     case 'close': var t = d.t; SES = null; if (t) S.tab = t; render(); break;
-    case 'again': var cf = SES.cfg; SES = null; practice(cf.mode, cf.scope); break;
-    case 'retryNode': var nc = SES.cfg, chs = chapters(nc.lang); SES = null; startNode(Math.floor(nc.step / 6), nc.step % 6); break;
+    case 'again': var cf = SES.cfg; SES = null; practice(cf.mode, cf.scope, cf.scope && cf.scope.indexOf('sub:') === 0 ? cf.words : null); break;
+    case 'retryNode': var nc = SES.cfg; SES = null; startNode(Math.floor(nc.step / 6), nc.step % 6); break;
     case 'setLevel': S.level[d.l] = +d.v; save(); toast(L[d.l].name + ' level: ' + lvName(d.l, +d.v)); if ($('#veil')) openSheet('levels'); if (SES && SES.done) { SES = null; } render(); break;
     case 'togTopic': S.topics[d.t] = !S.topics[d.t]; save(); openSheet('follow'); render(); break;
     case 'togTraps': S.traps = !S.traps; save(); openSheet('follow'); render(); break;
     case 'theme': S.theme = d.v; save(); setTheme(); openSheet('themes'); break;
     case 'setGoal': S.goals[d.l] = +d.v; save(); openSheet('remind'); render(); break;
     case 'saveRem': S.reminder = $('#remTxt').value.trim() || S.reminder; save(); toast('Saved'); closeSheet(); render(); break;
-    case 'testVoice': speak({ zh: '你好，我们开始学习吧。', en: 'Hello, let us start learning.', fr: 'Bonjour, on commence ?' }[d.l], d.l); break;
+    case 'testVoice': speak(LANGS[d.l].hello, d.l); break;
     case 'reset':
       if (!resetArmed) { resetArmed = true; el.textContent = 'Tap again to erase everything'; break; }
       S = fresh(); save(); resetArmed = false; SES = null; SUB = null; toast('Progress erased'); render(); break;
@@ -1816,11 +1931,15 @@ function act(d, el) {
     // onboarding
     case 'onbNext':
       var rem = $('#onbRem'); if (rem) ONB.d.reminder = rem.value.trim() || ONB.d.reminder;
-      if (ONB.step < 4) { ONB.step++; render(); break; }
-      Object.assign(S, { langs: ONB.d.langs, level: ONB.d.level, topics: ONB.d.topics, traps: ONB.d.traps, goals: ONB.d.goals, testFirst: ONB.d.testFirst, reminder: ONB.d.reminder, onboarded: true, tab: 'words' });
+      readMe(ONB.d.me);
+      if (ONB.step < 5) { ONB.step++; render(); break; }
+      Object.assign(S, { me: ONB.d.me, langs: ONB.d.langs, level: ONB.d.level, topics: ONB.d.topics, traps: ONB.d.traps, goals: ONB.d.goals, testFirst: ONB.d.testFirst, reminder: ONB.d.reminder, onboarded: true, tab: 'words' });
       if (!S.langs[S.lang]) S.lang = enabledLangs()[0];
       ONB = null; save(); render(); if (NATIVE) setTimeout(function () { nativeLaunch(false); }, 600); break;
-    case 'onbBack': var rb = $('#onbRem'); if (rb) ONB.d.reminder = rb.value; ONB.step--; render(); break;
+    case 'onbBack': var rb = $('#onbRem'); if (rb) ONB.d.reminder = rb.value; readMe(ONB.d.me); ONB.step--; render(); break;
+    case 'meSet': var tgt = d.w === 'onb' ? ONB.d.me : S.me; readMe(tgt); tgt[d.f] = d.v;
+      if (d.f === 'native' && ['English', 'Chinese', 'Arabic', 'French'].indexOf(d.v) !== -1) { tgt.gloss = d.v; tgt.explain = d.v === 'French' ? 'English' : d.v; }
+      if (d.w === 'onb') render(); else { save(); openSheet('me'); render(); } break;
     case 'onbLang': ONB.d.langs[d.l] = !ONB.d.langs[d.l]; render(); break;
     case 'onbLvl': ONB.d.level[d.l] = +d.v; render(); break;
     case 'onbTopic': ONB.d.topics[d.t] = !ONB.d.topics[d.t]; if (!ONB.d.topics.med && !ONB.d.topics.life && !ONB.d.topics.acad) ONB.d.topics[d.t] = true; render(); break;
@@ -1869,6 +1988,7 @@ document.addEventListener('keydown', function (e) {
 // stars for night theme
 (function () { var s = $('.sky'); for (var i = 0; i < 26; i++) { var st = document.createElement('i'); st.className = 'star'; st.style.left = Math.random() * 100 + '%'; st.style.top = Math.random() * 70 + '%'; st.style.animationDelay = (-Math.random() * 5) + 's'; s.appendChild(st); } })();
 
+window.__sw = { get S() { return S; }, get SES() { return SES; }, get FEED() { return FEED; }, words: words, pool: pool, chapters: chapters, gapText: gapText }; // read-only hook for automated tests
 reindex(); loadWords(); initClaude();
 if (NATIVE && S.remindOn) setTimeout(scheduleReminder, 3000);
 if (NATIVE) autoRestore().then(function () { setTimeout(function () { nativeLaunch(false); }, 700); });
