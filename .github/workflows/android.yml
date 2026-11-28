@@ -1,0 +1,61 @@
+name: Build Android app
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      # Keep the same signing key between builds, so new versions install over the old one
+      - name: Restore signing key
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: slow-words-debug-keystore
+
+      - name: Install
+        run: npm install
+
+      - name: Create Android project
+        run: npx cap add android
+
+      - name: App icon and splash screen
+        run: npx @capacitor/assets generate --android --iconBackgroundColor '#efe8dc' --iconBackgroundColorDark '#1c1d30' --splashBackgroundColor '#efe8dc' --splashBackgroundColorDark '#1c1d30'
+
+      - name: Sync web app
+        run: npx cap sync android
+
+      - name: Build APK
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Name the file
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk slow-words.apk
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.${{ github.run_number }}
+          name: Slow Words 1.${{ github.run_number }}
+          body: Download slow-words.apk on your Android phone and open it to install.
+          files: slow-words.apk
+          make_latest: true
